@@ -7,56 +7,58 @@
 ; when aiming for a restored (non-maximized) window in front of it.
 ; ============================================================================
 
-CloseWidth := 52
-CloseHeight := 42
+; Make the script Per-Monitor v2 DPI aware so coordinates match physical pixels
+DllCall("User32\SetThreadDpiAwarenessContext", "Ptr", -3, "Ptr")
 
-; true  = bring the background window to focus without closing it
-; false = ignore the click completely
-FocusInsteadOfClose := true
+global CloseWidth := 60
+global CloseHeight := 52
+global FocusInsteadOfClose := true
+global GuardedWin := 0
 
 CoordMode, Mouse, Screen
 
-LButton::
-    if (GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P") || GetKeyState("Shift", "P")) {
-        Send, {Blind}{LButton Down}
-        KeyWait, LButton
-        Send, {Blind}{LButton Up}
-        return
-    }
+IsBackgroundCloseZone() {
+    global CloseWidth, CloseHeight, GuardedWin
+    if (GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P") || GetKeyState("Shift", "P"))
+        return false
 
     MouseGetPos, mx, my, winUnderMouse
-    if (!winUnderMouse) {
-        Send, {Blind}{LButton Down}
-        KeyWait, LButton
-        Send, {Blind}{LButton Up}
-        return
-    }
+    if (!winUnderMouse)
+        return false
 
     activeWin := WinExist("A")
+    if (winUnderMouse = activeWin)
+        return false
 
-    if (winUnderMouse != activeWin) {
-        WinGetClass, winClass, ahk_id %winUnderMouse%
-        if (winClass != "Progman" && winClass != "WorkerW" && winClass != "Shell_TrayWnd" && winClass != "Shell_SecondaryTrayWnd") {
-            WinGetPos, wx, wy, ww, wh, ahk_id %winUnderMouse%
+    WinGetClass, winClass, ahk_id %winUnderMouse%
+    if (winClass = "Progman" || winClass = "WorkerW" || winClass = "Shell_TrayWnd" || winClass = "Shell_SecondaryTrayWnd")
+        return false
 
-            dpi := 96
-            try {
-                dpi := DllCall("User32\GetDpiForWindow", "Ptr", winUnderMouse, "UInt")
-            }
-            scale := (dpi > 0) ? (dpi / 96.0) : 1.0
+    WinGetPos, wx, wy, ww, wh, ahk_id %winUnderMouse%
 
-            zoneW := CloseWidth * scale
-            zoneH := CloseHeight * scale
+    ; Account for Windows 10/11 invisible 8px border on maximized windows
+    WinGet, isMax, MinMax, ahk_id %winUnderMouse%
+    border := (isMax = 1) ? 8 : 0
 
-            if (mx >= (wx + ww - zoneW) && mx <= (wx + ww) && my >= wy && my <= (wy + zoneH)) {
-                if (FocusInsteadOfClose)
-                    WinActivate, ahk_id %winUnderMouse%
-                return
-            }
-        }
+    dpi := 96
+    try {
+        dpi := DllCall("User32\GetDpiForWindow", "Ptr", winUnderMouse, "UInt")
     }
+    scale := (dpi > 0) ? (dpi / 96.0) : 1.0
 
-    Send, {Blind}{LButton Down}
-    KeyWait, LButton
-    Send, {Blind}{LButton Up}
+    zoneW := (CloseWidth + border) * scale
+    zoneH := (CloseHeight + border) * scale
+
+    if (mx >= (wx + ww - zoneW) && mx <= (wx + ww) && my >= wy && my <= (wy + zoneH)) {
+        GuardedWin := winUnderMouse
+        return true
+    }
+    return false
+}
+
+#If IsBackgroundCloseZone()
+LButton::
+    if (FocusInsteadOfClose && GuardedWin)
+        WinActivate, ahk_id %GuardedWin%
 return
+#If

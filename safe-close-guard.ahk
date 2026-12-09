@@ -2,71 +2,62 @@
 #SingleInstance Force
 
 ; ============================================================================
-; Safe Close Guard
+; Safe Close Guard (AutoHotkey v2)
 ; Prevents accidentally clicking the Close (X) button of a background window
 ; when aiming for a restored (non-maximized) window in front of it.
 ; ============================================================================
 
-; Approximate hit-box of the top-right Close (X) button (in logical pixels,
-; scaled automatically by the monitor's DPI).
-CloseWidth := 52
-CloseHeight := 42
+; Make the script Per-Monitor v2 DPI aware so coordinates match physical pixels
+try DllCall("User32\SetThreadDpiAwarenessContext", "Ptr", -3, "Ptr")
 
-; What to do when an accidental background X click is blocked:
-;   true  = bring the background window to focus without closing it
-;   false = ignore the click completely
+CloseWidth := 60
+CloseHeight := 52
 FocusInsteadOfClose := true
+GuardedWin := 0
 
-; Use screen coordinates for MouseGetPos / WinGetPos
 CoordMode "Mouse", "Screen"
 
-LButton:: {
-    ; Let modifier-assisted clicks (Ctrl+Click, Shift+Click, Alt+Click) pass through
-    if GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P") || GetKeyState("Shift", "P") {
-        Send "{Blind}{LButton Down}"
-        KeyWait "LButton"
-        Send "{Blind}{LButton Up}"
-        return
-    }
+IsBackgroundCloseZone(*) {
+    global CloseWidth, CloseHeight, GuardedWin
+    if GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P") || GetKeyState("Shift", "P")
+        return false
 
     MouseGetPos &mx, &my, &winUnderMouse
-    if !winUnderMouse {
-        Send "{Blind}{LButton Down}"
-        KeyWait "LButton"
-        Send "{Blind}{LButton Up}"
-        return
-    }
+    if !winUnderMouse
+        return false
 
     activeWin := WinExist("A")
+    if (winUnderMouse = activeWin)
+        return false
 
-    ; Only guard if the window under the cursor is NOT the active foreground window
-    if (winUnderMouse != activeWin) {
-        try {
-            winClass := WinGetClass("ahk_id " winUnderMouse)
-            ; Ignore desktop, taskbar, and start menu shells
-            if (winClass != "Progman" && winClass != "WorkerW" && winClass != "Shell_TrayWnd" && winClass != "Shell_SecondaryTrayWnd") {
-                WinGetPos &wx, &wy, &ww, &wh, "ahk_id " winUnderMouse
+    try {
+        winClass := WinGetClass("ahk_id " winUnderMouse)
+        if (winClass = "Progman" || winClass = "WorkerW" || winClass = "Shell_TrayWnd" || winClass = "Shell_SecondaryTrayWnd")
+            return false
 
-                ; Check DPI scale of the window (fallback to 1.0)
-                dpi := 96
-                try dpi := DllCall("User32\GetDpiForWindow", "Ptr", winUnderMouse, "UInt")
-                scale := (dpi > 0) ? (dpi / 96.0) : 1.0
+        WinGetPos &wx, &wy, &ww, &wh, "ahk_id " winUnderMouse
+        isMax := WinGetMinMax("ahk_id " winUnderMouse)
+        border := (isMax = 1) ? 8 : 0
 
-                zoneW := CloseWidth * scale
-                zoneH := CloseHeight * scale
+        dpi := 96
+        try dpi := DllCall("User32\GetDpiForWindow", "Ptr", winUnderMouse, "UInt")
+        scale := (dpi > 0) ? (dpi / 96.0) : 1.0
 
-                ; If cursor is inside the top-right Close (X) corner of the background window
-                if (mx >= (wx + ww - zoneW) && mx <= (wx + ww) && my >= wy && my <= (wy + zoneH)) {
-                    if FocusInsteadOfClose
-                        WinActivate "ahk_id " winUnderMouse
-                    return ; Block the close click!
-                }
-            }
+        zoneW := (CloseWidth + border) * scale
+        zoneH := (CloseHeight + border) * scale
+
+        if (mx >= (wx + ww - zoneW) && mx <= (wx + ww) && my >= wy && my <= (wy + zoneH)) {
+            GuardedWin := winUnderMouse
+            return true
         }
     }
-
-    ; Otherwise, pass the left click through normally
-    Send "{Blind}{LButton Down}"
-    KeyWait "LButton"
-    Send "{Blind}{LButton Up}"
+    return false
 }
+
+#HotIf IsBackgroundCloseZone()
+LButton:: {
+    global FocusInsteadOfClose, GuardedWin
+    if (FocusInsteadOfClose && GuardedWin)
+        WinActivate "ahk_id " GuardedWin
+}
+#HotIf
