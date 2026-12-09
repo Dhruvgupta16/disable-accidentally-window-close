@@ -9,10 +9,10 @@ Every time you left-click:
 3. Clicking `X` on the **active** window in front, or clicking anywhere else on a background window, works completely normally.
 
 ## Requirements
-- [AutoHotkey v2.0+](https://www.autohotkey.com/)
+- [AutoHotkey v2.0+](https://www.autohotkey.com/) (`safe-close-guard.ahk`) **or** [AutoHotkey v1.1](https://www.autohotkey.com/) (`safe-close-guard-v1.ahk`)
 
 ## Usage
-1. Double-click `safe-close-guard.ahk` to run it in the system tray.
+1. Double-click `safe-close-guard.ahk` (for AHK v2) or `safe-close-guard-v1.ahk` (for AHK v1.1) to run it in the system tray.
 2. *(Optional)* Run automatically on Windows startup:
    - Press `Win + R`, type `shell:startup`, and press Enter.
    - Place a shortcut to `safe-close-guard.ahk` inside the Startup folder.
